@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: Unit tests
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Plugin tests
+        run: dotnet test HomeMediaDirectLive.slnx
+      - name: Web script tests
+        working-directory: web-tests
+        run: npm ci && npx vitest run
+      - name: Release script tests
+        run: python3 -I tools/release/test_release_tools.py
+
+  integration:
+    name: Integration (Jellyfin 12.4 in Docker + Playwright)
+    needs: unit
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Build the plugin into the server's plugin folder
+        run: |
+          dotnet publish src/Jellyfin.Plugin.HomeMediaDirectLive -c Release -o "$RUNNER_TEMP/plugin"
+          d="integration/config/plugins/Home Media Direct Live_1.0.0.0"
+          mkdir -p "$d" integration/logs
+          cp "$RUNNER_TEMP/plugin/Jellyfin.Plugin.HomeMediaDirectLive.dll" "$d/"
+      - name: Add File Transformation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: integration/get-file-transformation.sh integration/config/plugins
+      - name: Start Jellyfin, test streams and nginx
+        working-directory: integration
+        run: docker compose up -d
+      - name: API integration test
+        run: python3 -I integration/run.py
+      - name: Playwright browser test
+        working-directory: web-tests
+        run: |
+          npm ci
+          npx playwright install --with-deps chrome webkit
+          npx playwright test
+      - name: Logs
+        if: ${{ always() }}
+        working-directory: integration
+        run: |
+          docker compose logs jellyfin --tail 300 > jellyfin.log 2>&1 || true
+          docker compose down || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: integration-results
+          path: |
+            integration/jellyfin.log
+            integration/logs/
+            web-tests/timings-*.json
+            web-tests/e2e-results.json
+            web-tests/test-results/

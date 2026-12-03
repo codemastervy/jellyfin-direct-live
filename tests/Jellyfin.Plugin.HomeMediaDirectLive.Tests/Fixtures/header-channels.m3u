@@ -1,0 +1,13 @@
+#EXTM3U
+#EXTINF:-1 tvg-id="nz.one" tvg-chno="1" group-title="NZ",NZ One
+https://cdn.example.invalid/nzone/master.m3u8
+#EXTINF:-1 tvg-chno="101" group-title="Entertainment",Desi Plus
+#EXTVLCOPT:http-user-agent=Mozilla/5.0 (Example TV)
+#EXTVLCOPT:http-referrer=https://player.example.invalid/
+https://edge.example.invalid/desi/index.m3u8
+#EXTINF:-1 tvg-chno="102" group-title="Entertainment",Plain Http
+http://plain.example.invalid/live/index.m3u8?token=1
+#EXTINF:-1 tvg-chno="5101" group-title="World - UK",UK Live
+https://uk.example.invalid/live.ts
+#EXTINF:-1 tvg-chno="5102" group-title="World - UK",No Extension
+https://uk.example.invalid/play?id=7

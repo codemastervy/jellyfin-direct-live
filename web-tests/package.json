@@ -1,0 +1,13 @@
+{
+  "name": "hmdl-web-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.57.0",
+    "vitest": "4.0.15"
+  }
+}

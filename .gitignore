@@ -1,0 +1,14 @@
+bin/
+obj/
+node_modules/
+.DS_Store
+web-tests/test-results/
+web-tests/playwright-report/
+web-tests/e2e-results.json
+web-tests/timings-*.json
+integration/config/
+integration/logs/
+integration/state.json
+integration/jellyfin.log
+dist/
+__pycache__/

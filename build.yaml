@@ -1,0 +1,16 @@
+---
+name: "Home Media Direct Live"
+guid: "ec7108a9-af5c-4e62-8b07-19a0a3ab6096"
+version: "1.0.0.0"
+targetAbi: "12.4.0.0"
+framework: "net10.0"
+overview: "Faster Live TV starts by playing the channel's own stream, with automatic fallback (unofficial, not affiliated with the Jellyfin project)"
+description: >
+  Offers each M3U Live TV channel's own stream URL as a direct-play source for the apps you choose, and switches
+  back to normal Jellyfin playback when a stream doesn't play. Web players fall back automatically.
+category: "Live TV"
+owner: "codemastervy"
+artifacts:
+  - "Jellyfin.Plugin.HomeMediaDirectLive.dll"
+changelog: >
+  First release.

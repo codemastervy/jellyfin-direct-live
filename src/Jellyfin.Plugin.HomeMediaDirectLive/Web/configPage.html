@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>Direct Live</title>
+</head>
+<body>
+<div id="HomeMediaDirectLivePage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox">
+<style>
+    #HomeMediaDirectLivePage table { width: 100%; border-collapse: collapse; font-size: 90%; margin: .5em 0 1em; }
+    #HomeMediaDirectLivePage th, #HomeMediaDirectLivePage td { text-align: left; padding: .35em .5em; border-bottom: 1px solid rgba(255,255,255,.08); }
+    #HomeMediaDirectLivePage .dl-note { opacity: .7; font-size: 90%; }
+    #HomeMediaDirectLivePage .dl-warn { color: #ffb74d; }
+    #HomeMediaDirectLivePage .dl-del { min-width: 2.4em; padding: .2em .5em; }
+</style>
+<div data-role="content">
+<div class="content-primary">
+<form id="HomeMediaDirectLiveForm">
+    <div class="verticalSection">
+        <h2 class="sectionTitle">Direct Live</h2>
+        <p class="dl-note">Live TV channels start faster when an app plays the channel's own stream instead of going through the server. If the stream doesn't work in that app, it switches back to normal server playback. Unofficial, not affiliated with the Jellyfin project.</p>
+        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="dlEnabled"><span>On (turn off to go back to normal Jellyfin playback everywhere)</span></label>
+    </div>
+
+    <div class="verticalSection">
+        <h3 class="sectionTitle">Apps</h3>
+        <p class="dl-note">Add each app by its name exactly as Dashboard › Devices shows it. "Web player" = a browser or an app that plays with the Jellyfin web player; those apps switch back automatically. Other apps have no automatic switch-back. The Home Media TV app (Jellyfin for Android TV) is never changed.</p>
+        <table>
+            <thead><tr><th>App</th><th>On</th><th>Web player</th><th>Channels that need headers</th><th></th></tr></thead>
+            <tbody id="dlClients"></tbody>
+        </table>
+        <div class="inputContainer"><input is="emby-input" type="text" id="dlNewClient" list="dlSeen" label="Add an app (exact name)"></div>
+        <datalist id="dlSeen"></datalist>
+        <button is="emby-button" type="button" class="raised" id="dlAddClient"><span>Add app</span></button>
+    </div>
+
+    <div class="verticalSection">
+        <h3 class="sectionTitle">Channel groups</h3>
+        <div class="inputContainer">
+            <textarea is="emby-textarea" id="dlInclude" rows="3" label="Only these groups (one per line, empty = all)"></textarea>
+        </div>
+        <div class="inputContainer">
+            <textarea is="emby-textarea" id="dlExclude" rows="3" label="Never these groups (one per line)"></textarea>
+        </div>
+        <p class="dl-note" id="dlGroups"></p>
+    </div>
+
+    <div class="verticalSection">
+        <h3 class="sectionTitle">Status</h3>
+        <p id="dlStatus" class="dl-note">Loading…</p>
+        <h4>Web players seen</h4>
+        <div id="dlWeb" class="dl-note">Loading…</div>
+        <h4>Last 7 days</h4>
+        <div id="dlTotals" class="dl-note">Loading…</div>
+        <h4>Latest</h4>
+        <div id="dlLatest" class="dl-note">Loading…</div>
+    </div>
+
+    <button is="emby-button" type="submit" class="raised button-submit block"><span>Save</span></button>
+</form>
+</div>
+</div>
+<script type="text/javascript">
+(function () {
+    var pluginId = 'ec7108a9-af5c-4e62-8b07-19a0a3ab6096';
+    var page = document.querySelector('#HomeMediaDirectLivePage');
+    var config = null;
+
+    function $(id) { return page.querySelector('#' + id); }
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function when(s) { try { return new Date(s).toLocaleString(); } catch (e) { return s; } }
+
+    function renderClients() {
+        $('dlClients').innerHTML = config.Clients.map(function (c, i) {
+            function box(field) { return '<td><input type="checkbox" class="dl-c" data-i="' + i + '" data-f="' + field + '"' + (c[field] ? ' checked' : '') + '></td>'; }
+            return '<tr><td>' + esc(c.Name) + '</td>' + box('Enabled') + box('WebPlayer') + box('AllowHeaderChannels') +
+                '<td><button type="button" class="dl-del" data-i="' + i + '" title="Remove">✕</button></td></tr>';
+        }).join('') || '<tr><td colspan="5" class="dl-note">No apps added yet: nothing gets direct play.</td></tr>';
+    }
+
+    function table(head, rows) {
+        if (!rows.length) return 'Nothing yet.';
+        return '<table><thead><tr>' + head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+            rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') +
+            '</tbody></table>';
+    }
+
+    function loadStatus() {
+        ApiClient.getJSON(ApiClient.getUrl('HomeMediaDirectLive/Status')).then(function (s) {
+            var parts = [s.Channels + ' channels in the tuner playlist.'];
+            parts.push(s.WebInjection ? 'Web script: injected.' : '<span class="dl-warn">Web direct play is off: ' + esc(s.WebInjectionStatus) + '</span>');
+            parts.push('Tested web versions: ' + esc((s.TestedWebVersions || []).join(', ')) + 'x.');
+            if (s.SkippedUrlTuners) parts.push('<span class="dl-warn">' + s.SkippedUrlTuners + ' tuner(s) use a playlist URL; only local playlist files are read.</span>');
+            $('dlStatus').innerHTML = parts.join(' ');
+            $('dlWeb').innerHTML = table(['App', 'Web version', 'Direct play active', 'Seen'],
+                (s.WebSeen || []).map(function (w) { return [w.Client, w.Version, w.Active ? 'yes' : 'no (version not tested)', when(w.At)]; }));
+            $('dlTotals').innerHTML = table(['App', 'Direct starts', 'Switched back'],
+                (s.Totals || []).map(function (t) { return [t.Client, t.Direct, t.Fallback]; }));
+            $('dlLatest').innerHTML = table(['When', 'App', 'Channel', 'What', 'Why'],
+                (s.Latest || []).map(function (e) { return [when(e.At), e.Client, e.ChannelId, e.Kind === 'direct' ? 'direct play' : 'switched back', e.Reason || '']; }));
+            $('dlSeen').innerHTML = (s.ClientsSeen || []).map(function (c) { return '<option value="' + esc(c) + '">'; }).join('');
+            $('dlGroups').textContent = s.Groups && s.Groups.length ? 'Groups in the playlist: ' + s.Groups.join(', ') : '';
+        }, function () { $('dlStatus').textContent = 'Could not load the status.'; });
+    }
+
+    page.addEventListener('viewshow', function () {
+        Dashboard.showLoadingMsg();
+        ApiClient.getPluginConfiguration(pluginId).then(function (c) {
+            config = c;
+            config.Clients = config.Clients || [];
+            $('dlEnabled').checked = !!c.Enabled;
+            $('dlInclude').value = c.IncludeGroups || '';
+            $('dlExclude').value = c.ExcludeGroups || '';
+            renderClients();
+            Dashboard.hideLoadingMsg();
+        });
+        loadStatus();
+    });
+
+    $('dlClients').addEventListener('change', function (e) {
+        var t = e.target;
+        if (t.classList.contains('dl-c')) config.Clients[+t.dataset.i][t.dataset.f] = t.checked;
+    });
+    $('dlClients').addEventListener('click', function (e) {
+        var t = e.target.closest('.dl-del');
+        if (t) { config.Clients.splice(+t.dataset.i, 1); renderClients(); }
+    });
+    $('dlAddClient').addEventListener('click', function () {
+        var name = $('dlNewClient').value.trim();
+        if (!name || config.Clients.some(function (c) { return c.Name.toLowerCase() === name.toLowerCase(); })) return;
+        config.Clients.push({ Name: name, Enabled: false, WebPlayer: false, AllowHeaderChannels: false });
+        $('dlNewClient').value = '';
+        renderClients();
+    });
+
+    $('HomeMediaDirectLiveForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        config.Enabled = $('dlEnabled').checked;
+        config.IncludeGroups = $('dlInclude').value;
+        config.ExcludeGroups = $('dlExclude').value;
+        Dashboard.showLoadingMsg();
+        ApiClient.updatePluginConfiguration(pluginId, config).then(function (r) {
+            Dashboard.processPluginConfigurationUpdateResult(r);
+            loadStatus();
+        });
+        return false;
+    });
+})();
+</script>
+</div>
+</body>
+</html>

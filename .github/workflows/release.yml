@@ -1,0 +1,72 @@
+name: Release
+
+# Tag vX.Y.Z on a commit whose CI is green: builds the plugin zip, attaches it to a GitHub release and updates
+# manifest.json on GitHub Pages (the plugin repository URL in the README).
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Require a green CI run for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ok=$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --status success --json databaseId --jq length)
+          if [ "$ok" = "0" ]; then echo "::error::CI has not passed for $GITHUB_SHA"; exit 1; fi
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Test and build the zip
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          dotnet test HomeMediaDirectLive.slnx
+          version=$(python3 -I tools/release/plugin_version.py "$TAG")
+          echo "PLUGIN_VERSION=$version" >> "$GITHUB_ENV"
+          dotnet publish src/Jellyfin.Plugin.HomeMediaDirectLive -c Release -p:Version="$version" -o "$RUNNER_TEMP/plugin"
+          mkdir -p dist
+          (cd "$RUNNER_TEMP/plugin" && zip -X "$GITHUB_WORKSPACE/dist/home-media-direct-live_$version.zip" Jellyfin.Plugin.HomeMediaDirectLive.dll)
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "Home Media Direct Live ${TAG#v}" --generate-notes
+          gh release upload "$TAG" dist/*.zip --clobber
+      - name: Update manifest.json (gh-pages)
+        env:
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          zip="dist/home-media-direct-live_$PLUGIN_VERSION.zip"
+          url="https://github.com/$REPO/releases/download/$TAG/$(basename "$zip")"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch --depth 1 origin gh-pages; then
+            git worktree add "$RUNNER_TEMP/pages" FETCH_HEAD
+            git -C "$RUNNER_TEMP/pages" switch -c gh-pages
+          else
+            git worktree add --detach "$RUNNER_TEMP/pages"
+            git -C "$RUNNER_TEMP/pages" switch --orphan gh-pages
+          fi
+          python3 -I tools/release/update_manifest.py "$RUNNER_TEMP/pages/manifest.json" build.yaml \
+            --version "$PLUGIN_VERSION" --zip "$zip" --url "$url"
+          touch "$RUNNER_TEMP/pages/.nojekyll"
+          git -C "$RUNNER_TEMP/pages" add manifest.json .nojekyll
+          git -C "$RUNNER_TEMP/pages" commit -m "Plugin $PLUGIN_VERSION"
+          git -C "$RUNNER_TEMP/pages" push origin gh-pages
