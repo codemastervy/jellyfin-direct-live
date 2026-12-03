@@ -23,7 +23,7 @@ services:
       - ./logs:/var/log/hmdl
 
   jellyfin:
-    image: jellyfin/jellyfin:12.4.0
+    image: jellyfin/jellyfin:12.4.20261026-211555
     network_mode: host
     volumes:
       - ./config:/config
