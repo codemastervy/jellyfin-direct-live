@@ -62,6 +62,15 @@ def wait_up():
 
 
 def setup():
+    # Jellyfin answers 503 ("starting up") for a while after /System/Info/Public is up
+    for _ in range(90):
+        try:
+            call("GET", "/Startup/Configuration")
+            break
+        except urllib.error.HTTPError as e:
+            if e.code != 503:
+                raise
+            time.sleep(2)
     call("POST", "/Startup/Configuration", {"UICulture": "en-US", "MetadataCountryCode": "NZ", "PreferredMetadataLanguage": "en"})
     call("GET", "/Startup/User")
     call("POST", "/Startup/User", {"Name": USER, "Password": PASSWORD})
