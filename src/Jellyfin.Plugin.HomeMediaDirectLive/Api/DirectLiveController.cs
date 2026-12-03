@@ -62,7 +62,10 @@ public class DirectLiveController : ControllerBase
     public ContentResult WebJs()
     {
         Response.Headers.CacheControl = "no-cache";
-        var enabled = Plugin.Instance?.Configuration.Enabled ?? false;
+        var config = Plugin.Instance?.Configuration;
+        var enabled = config?.Enabled ?? false;
+        // non-sensitive health line, so the owner can check the setup without signing in
+        Response.Headers["X-HMDL-Status"] = $"on={enabled}; injected={WebInjector.Registered}; apps-on={config?.Clients.Count(c => c.Enabled) ?? 0}";
         return Content(enabled ? WebScript.Text() : "/* Home Media Direct Live is off */", "application/javascript");
     }
 

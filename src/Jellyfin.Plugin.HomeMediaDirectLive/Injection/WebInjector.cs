@@ -40,7 +40,7 @@ public class WebInjector : IHostedService
     public static bool Registered { get; private set; }
 
     /// <summary>Gets the status shown on the settings page.</summary>
-    public static string Status { get; private set; } = "Not started";
+    public static string Status { get; private set; } = "Starting";
 
     /// <summary>File Transformation callback: add the script tag while the plugin is on.</summary>
     /// <param name="payload">Payload with the file contents.</param>
@@ -73,36 +73,65 @@ public class WebInjector : IHostedService
         return i < 0 ? html : html.Insert(i, ScriptTag);
     }
 
+    /// <summary>How long to keep retrying while File Transformation finishes starting.</summary>
+    public static readonly TimeSpan RetryFor = TimeSpan.FromMinutes(5);
+
+    private readonly CancellationTokenSource _stop = new();
+
     /// <inheritdoc />
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        try
-        {
-            var (ok, status) = Register(AssemblyLoadContext.All.SelectMany(c => c.Assemblies));
-            Registered = ok;
-            Status = status;
-            if (ok)
-            {
-                _logger.LogInformation("Home Media Direct Live: web script registered with File Transformation");
-            }
-            else
-            {
-                _logger.LogWarning("Home Media Direct Live: web direct play is off: {Status}", status);
-            }
-        }
-        catch (Exception e)
-        {
-            Registered = false;
-            Status = "File Transformation registration failed: " + e.GetBaseException().Message;
-            _logger.LogWarning(e, "Home Media Direct Live: web direct play is off");
-        }
-
+        // File Transformation is only ready once Jellyfin has finished starting (its plugin instance and services),
+        // so keep trying in the background. Until it works, web direct play stays off.
+        _ = Task.Run(() => RegisterWithRetryAsync(_stop.Token), CancellationToken.None);
         return Task.CompletedTask;
+    }
+
+    private async Task RegisterWithRetryAsync(CancellationToken ct)
+    {
+        var until = DateTime.UtcNow + RetryFor;
+        var attempt = 0;
+        while (!ct.IsCancellationRequested)
+        {
+            attempt++;
+            try
+            {
+                var (ok, status) = Register(AssemblyLoadContext.All.SelectMany(c => c.Assemblies));
+                Status = status;
+                if (ok)
+                {
+                    Registered = true;
+                    _logger.LogInformation("Home Media Direct Live: web script registered with File Transformation (attempt {Attempt})", attempt);
+                    return;
+                }
+            }
+            catch (Exception e)
+            {
+                Status = "File Transformation not ready: " + e.GetBaseException().Message;
+                _logger.LogDebug(e, "Home Media Direct Live: File Transformation not ready (attempt {Attempt})", attempt);
+            }
+
+            if (DateTime.UtcNow > until)
+            {
+                _logger.LogWarning("Home Media Direct Live: web direct play is off: {Status}", Status);
+                return;
+            }
+
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+        }
     }
 
     /// <inheritdoc />
     public Task StopAsync(CancellationToken cancellationToken)
     {
+        _stop.Cancel();
         try
         {
             if (Registered)
@@ -150,7 +179,7 @@ public class WebInjector : IHostedService
         var json = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string?>
         {
             ["id"] = TransformationId.ToString(),
-            ["fileNamePattern"] = "index.html$",
+            ["fileNamePattern"] = "index.html",
             ["callbackAssembly"] = typeof(WebInjector).Assembly.FullName,
             ["callbackClass"] = typeof(WebInjector).FullName,
             ["callbackMethod"] = nameof(Transform),
