@@ -9,9 +9,13 @@ const timings = [];
 async function login(page) {
     await page.goto(`${base}/web/#/login`);
     const name = page.locator('#txtManualName');
-    if (!(await name.isVisible().catch(() => false))) {
-        await page.getByText(/manual login/i).click();
+    // the page shows either the manual form or user cards with a "Manual Login" button; wait for one to render
+    const manual = page.locator('button:visible', { hasText: /manual login/i });
+    await name.or(manual).first().waitFor({ state: 'visible', timeout: 60_000 });
+    if (!(await name.isVisible())) {
+        await manual.first().click();
     }
+    await name.waitFor({ state: 'visible' });
     await name.fill(state.user);
     await page.locator('#txtManualPassword').fill(state.password);
     await page.locator('.manualLoginForm .button-submit').click();
