@@ -48,7 +48,14 @@ public class WebInjector : IHostedService
     public static string Transform(TransformPayload payload)
     {
         var html = payload?.Contents ?? string.Empty;
-        return Inject(html, Plugin.Instance?.Configuration.Enabled ?? false);
+        try
+        {
+            return Inject(html, Plugin.Instance?.Configuration.Enabled ?? false);
+        }
+        catch (Exception)
+        {
+            return html;
+        }
     }
 
     /// <summary>Insert the tag (pure; unit-tested).</summary>

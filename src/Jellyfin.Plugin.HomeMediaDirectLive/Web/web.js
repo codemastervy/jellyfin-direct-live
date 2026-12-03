@@ -40,6 +40,28 @@
             return (tested || []).some(function (p) { return String(version).indexOf(p) === 0; });
         },
 
+        /**
+         * Whether videos play in this page's own <video> element, so this script can watch them and fall back.
+         * The Jellyfin Android app uses its native ExoPlayer by default and the Jellyfin iOS app has an optional
+         * native player; with those (or an unknown app shell) the script stays inactive = stock Jellyfin.
+         */
+        usesWebVideoPlayer: function (w) {
+            try {
+                if (!w.NativeShell) return true;
+                if (w.NativePlayer && typeof w.NativePlayer.isEnabled === 'function') {
+                    if (w.NativePlayer.isEnabled()) return false;
+                    if (w.ExternalPlayer && typeof w.ExternalPlayer.isEnabled === 'function' && w.ExternalPlayer.isEnabled()) return false;
+                    return true;
+                }
+                if (w.ExpoAppSettings && typeof w.ExpoAppSettings === 'object') {
+                    return w.ExpoAppSettings.isNativeVideoPlayerEnabled === false;
+                }
+                return false;
+            } catch (e) {
+                return false;
+            }
+        },
+
         failKey: function (channelId) {
             return 'hmdl:fail:' + String(channelId).replace(/-/g, '').toLowerCase();
         },
@@ -129,6 +151,8 @@
     var active = false;
     var watch = null;
     var toastEl = null;
+    var retryGuard = null;
+    var RETRY_WAIT_MS = 6000;
 
     function api() { return win.ApiClient; }
 
@@ -185,6 +209,14 @@
                 v.src = 'data:video/x-hmdl-fallback;base64,AA==';
                 v.load();
             } catch (e) { /* ignore */ }
+        }
+        if (provoke) {
+            // If jellyfin-web doesn't retry on its own, the channel is already remembered: the next press of play
+            // goes straight to normal server playback.
+            clearTimeout(retryGuard);
+            retryGuard = setTimeout(function () {
+                toast('Press play again to watch through the server');
+            }, RETRY_WAIT_MS);
         }
         stopWatch();
     }
@@ -270,7 +302,12 @@
 
         OrigXHR.prototype.send = function (body) {
             var h = this._hmdl;
+            if (h && !rules.usesWebVideoPlayer(win)) {
+                // this play goes to a native player we can't watch: leave it completely stock
+                h = this._hmdl = null;
+            }
             if (h) {
+                clearTimeout(retryGuard);
                 try {
                     var parsed = typeof body === 'string' && body ? JSON.parse(body) : {};
                     var out = rules.rewriteRequest(parsed, rules.isRemembered(win.localStorage, h.channelId, Date.now()), VERSION);

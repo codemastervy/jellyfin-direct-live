@@ -32,6 +32,32 @@ describe('version gate', () => {
     });
 });
 
+describe('only with the web video player', () => {
+    it('is used in a normal browser', () => {
+        expect(rules.usesWebVideoPlayer({})).toBe(true);
+    });
+
+    it('Jellyfin Android: only when its native ExoPlayer and external player are off', () => {
+        const on = { isEnabled: () => true };
+        const off = { isEnabled: () => false };
+        expect(rules.usesWebVideoPlayer({ NativeShell: {}, NativePlayer: on })).toBe(false);
+        expect(rules.usesWebVideoPlayer({ NativeShell: {}, NativePlayer: off, ExternalPlayer: on })).toBe(false);
+        expect(rules.usesWebVideoPlayer({ NativeShell: {}, NativePlayer: off, ExternalPlayer: off })).toBe(true);
+        expect(rules.usesWebVideoPlayer({ NativeShell: {}, NativePlayer: off })).toBe(true);
+    });
+
+    it('Jellyfin iOS: only when its native video player is off', () => {
+        expect(rules.usesWebVideoPlayer({ NativeShell: {}, ExpoAppSettings: { isNativeVideoPlayerEnabled: true } })).toBe(false);
+        expect(rules.usesWebVideoPlayer({ NativeShell: {}, ExpoAppSettings: { isNativeVideoPlayerEnabled: false } })).toBe(true);
+        expect(rules.usesWebVideoPlayer({ NativeShell: {}, ExpoAppSettings: {} })).toBe(false);
+    });
+
+    it('an unknown app shell, or one that throws, stays stock', () => {
+        expect(rules.usesWebVideoPlayer({ NativeShell: {} })).toBe(false);
+        expect(rules.usesWebVideoPlayer({ NativeShell: {}, NativePlayer: { isEnabled() { throw new Error('x'); } } })).toBe(false);
+    });
+});
+
 describe('remembering failed channels', () => {
     it('remembers per channel for 7 days, then forgets', () => {
         const s = memoryStorage();

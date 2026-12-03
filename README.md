@@ -43,8 +43,12 @@ its own fast start.
 | App | Direct play needs | If the stream fails |
 |---|---|---|
 | Chrome, Edge, desktop Safari | The stream host must allow CORS (the web player uses hls.js) | Automatic: "Switching to server playback…", then the normal stream. The channel is remembered in that browser for 7 days. |
-| iPhone/iPad Safari, Jellyfin iOS app (web player) | Nothing extra (native HLS) | Automatic, same as above |
-| Swiftfin, Jellyfin Android with the native player, others | Depends on the app | **No automatic fallback.** The app shows its own error. Keep these off, or limit them with channel groups. |
+| iPhone/iPad Safari | Nothing extra (native HLS) | Automatic, same as above |
+| Jellyfin iOS app, Jellyfin Android app | Must be set to play video with the **web player**. The Android app uses its own native player (ExoPlayer) by default; the iOS app has an optional native player. With a native player the script stays inactive and the app plays the normal way. | Automatic, same as above (web player only) |
+| Swiftfin and other native apps | Depends on the app | **No automatic fallback.** The app shows its own error. Keep these off, or limit them with channel groups. |
+
+Add the Jellyfin mobile apps with **Web player** ticked. Their names in Dashboard › Devices are, for example,
+"Jellyfin for Android".
 
 A failure is:
 - any player error (including CORS and network errors);
@@ -52,7 +56,17 @@ A failure is:
 - a stall longer than 8 s during the first 30 s.
 
 On a failure, the web script asks Jellyfin again, the normal way (`EnableDirectPlay=false` plus its fallback
-header), and the normal tuner stream starts. Playback is reported to Jellyfin either way.
+header), and the normal tuner stream starts. Playback is reported to Jellyfin either way. If jellyfin-web doesn't
+retry by itself within 6 s, the script shows "Press play again to watch through the server". The channel is
+already remembered, so the next press plays it the normal way.
+
+Every failure on the plugin side ends in normal Jellyfin playback:
+- The plugin can't read the playlist, or something throws: no direct source is added.
+- File Transformation is missing or different: web direct play is off.
+- The script isn't loaded, is out of date, or is running on an untested jellyfin-web version: the server gets no
+  ready header, so no direct source is offered.
+- The app is set to a native player: the script stays out of the way.
+- The plugin is off or uninstalled: stock Jellyfin.
 
 Notes:
 - Nothing probes the stream, so the direct source states H.264 video and AAC audio (the usual for IPTV HLS).

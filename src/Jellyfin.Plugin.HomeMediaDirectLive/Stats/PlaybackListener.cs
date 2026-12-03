@@ -36,6 +36,18 @@ public class PlaybackListener : IHostedService
 
     private void OnStart(object? sender, PlaybackProgressEventArgs e)
     {
+        try
+        {
+            Record(e);
+        }
+        catch (Exception)
+        {
+            // stats must never affect playback
+        }
+    }
+
+    private void Record(PlaybackProgressEventArgs e)
+    {
         if (e.Item is not LiveTvChannel channel)
         {
             return;
