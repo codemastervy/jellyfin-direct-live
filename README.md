@@ -2,6 +2,10 @@
 
 **Unofficial, not affiliated with Jellyfin.** A Jellyfin 12.4 plugin that makes Live TV channels start faster.
 
+> **Status: early.** It installs and loads on Jellyfin 12.4, and its fail-safes keep normal playback working.
+> Direct play inside the Jellyfin iOS/iPadOS app is not verified yet: there the script has so far stayed
+> inactive, so the app played the normal way. No release has been made yet.
+
 Jellyfin normally plays an HLS (`.m3u8`) channel by opening it on the server, probing it, remuxing it with ffmpeg
 and waiting for segments. This plugin also offers the apps you choose the channel's **own stream URL** for direct
 play. If that doesn't work, playback goes back to the normal Jellyfin path.
