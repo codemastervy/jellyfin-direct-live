@@ -8,6 +8,6 @@
   },
   "devDependencies": {
     "@playwright/test": "1.57.0",
-    "vitest": "4.0.15"
+    "vitest": "4.1.11"
   }
 }
