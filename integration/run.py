@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LOG = os.path.join(HERE, "logs", "access.log")
 PLUGIN_ID = "ec7108a9-af5c-4e62-8b07-19a0a3ab6096"
 USER, PASSWORD = "ci", "ci-password"
-WEB_VERSION = "1"
+WEB_VERSION = "2"
 
 failures = []
 
@@ -156,6 +156,12 @@ def main():
     status = call("GET", "/HomeMediaDirectLive/Status", token=admin_token)
     injected = status["WebInjection"]
     print("web injection:", status["WebInjectionStatus"])
+    coverage = {c["Client"]: c["Results"] for c in status["Coverage"]}
+    check("status says what each app gets", coverage.get("Swiftfin iOS", {}).get("GroupExcluded", 0) >= 1
+          and set(coverage.get("Jellyfin for Android TV", {})) == {"TvApp"}, json.dumps(coverage))
+    call("POST", "/HomeMediaDirectLive/ResetFailures", token=admin_token)
+    config = call("GET", f"/Plugins/{PLUGIN_ID}/Configuration", token=admin_token)
+    check("reset keeps the settings and records the time", config["FailuresResetAt"] > 0 and len(config["Clients"]) == 3)
     ready = {"X-HMDL-Ready": WEB_VERSION}
     cors_ok = by_name["CORS Allowed"]
 

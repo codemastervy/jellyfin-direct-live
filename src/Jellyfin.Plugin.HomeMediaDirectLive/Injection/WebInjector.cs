@@ -22,8 +22,11 @@ public class WebInjector : IHostedService
     /// <summary>Registration id (fixed so a re-register replaces it).</summary>
     public static readonly Guid TransformationId = Guid.Parse("3d1c5f0e-8f43-4b8e-a7c4-6a2a1f0d9e11");
 
-    /// <summary>The tag added before &lt;/body&gt;.</summary>
-    public const string ScriptTag = "<script src=\"/HomeMediaDirectLive/web.js\" defer></script>";
+    /// <summary>
+    /// The tag added before &lt;/body&gt;. Relative to /web/, so it also works when Jellyfin has a base URL
+    /// (for example /jellyfin/web/).
+    /// </summary>
+    public const string ScriptTag = "<script src=\"../HomeMediaDirectLive/web.js\" defer></script>";
 
     private const string Marker = "/HomeMediaDirectLive/web.js";
 

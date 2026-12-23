@@ -169,3 +169,40 @@ describe('failure rules', () => {
         expect(rules.evaluate({ start, firstFrame: start + 1500 }, start + 30_001)).toBe('ok');
     });
 });
+
+describe('not the stream\'s fault', () => {
+    const start = 100_000;
+
+    it('leaving the player before the first frame is not a failure', () => {
+        expect(rules.evaluate({ start, gone: true }, start + 9000)).toBe('ok');
+        expect(rules.evaluate({ start, gone: true, error: 'player error' }, start + 10)).toBe('fail:player error');
+    });
+
+    it('a paused start waits', () => {
+        expect(rules.evaluate({ start, paused: true }, start + 60_000)).toBe('pending');
+    });
+});
+
+describe('try failed channels again', () => {
+    const storage = () => {
+        const m = new Map();
+        return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) };
+    };
+
+    it('forgets failures from before the reset and keeps later ones', () => {
+        const s = storage();
+        rules.remember(s, 'a', 1000);
+        rules.remember(s, 'b', 3000);
+        expect(rules.isRemembered(s, 'a', 4000, 2000)).toBe(false);
+        expect(rules.isRemembered(s, 'b', 4000, 2000)).toBe(true);
+        expect(rules.isRemembered(s, 'b', 4000, 0)).toBe(true);
+    });
+});
+
+describe('finding the player', () => {
+    it('prefers the jellyfin-web player over other videos', () => {
+        const doc = { querySelector: (q) => (q === 'video.htmlvideoplayer' ? 'player' : 'trailer') };
+        expect(rules.findVideo(doc)).toBe('player');
+        expect(rules.findVideo({ querySelector: (q) => (q === 'video' ? 'any' : null) })).toBe('any');
+    });
+});

@@ -44,4 +44,20 @@ public class InjectorTests
         Assert.Equal(typeof(string), m.ReturnType);
         Assert.NotNull(m.GetParameters()[0].ParameterType.GetProperty("Contents"));
     }
+
+    [Fact]
+    public void The_script_address_works_with_a_base_url()
+    {
+        var src = System.Text.RegularExpressions.Regex.Match(WebInjector.ScriptTag, "src=\"([^\"]+)\"").Groups[1].Value;
+        Assert.Equal("http://h/HomeMediaDirectLive/web.js", new Uri(new Uri("http://h/web/"), src).ToString());
+        Assert.Equal("http://h/jellyfin/HomeMediaDirectLive/web.js", new Uri(new Uri("http://h/jellyfin/web/index.html"), src).ToString());
+    }
+
+    [Fact]
+    public void The_script_carries_the_reset_time()
+    {
+        var js = WebScript.Text(1234567890123);
+        Assert.Contains("Number('1234567890123')", js);
+        Assert.DoesNotContain("__HMDL_", js);
+    }
 }

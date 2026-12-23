@@ -1,5 +1,6 @@
 using Jellyfin.Plugin.HomeMediaDirectLive.Channels;
 using Jellyfin.Plugin.HomeMediaDirectLive.Injection;
+using Jellyfin.Plugin.HomeMediaDirectLive.Stats;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.LiveTv;
@@ -18,16 +19,19 @@ public class DirectSourceProvider : IMediaSourceProvider
 {
     private readonly IHttpContextAccessor _http;
     private readonly PlaylistService _playlists;
+    private readonly StatsStore _stats;
     private readonly ILogger<DirectSourceProvider> _logger;
 
     /// <summary>Initializes a new instance of the <see cref="DirectSourceProvider"/> class.</summary>
     /// <param name="http">HTTP context accessor.</param>
     /// <param name="playlists">Playlists.</param>
+    /// <param name="stats">Stats.</param>
     /// <param name="logger">Logger.</param>
-    public DirectSourceProvider(IHttpContextAccessor http, PlaylistService playlists, ILogger<DirectSourceProvider> logger)
+    public DirectSourceProvider(IHttpContextAccessor http, PlaylistService playlists, StatsStore stats, ILogger<DirectSourceProvider> logger)
     {
         _http = http;
         _playlists = playlists;
+        _stats = stats;
         _logger = logger;
     }
 
@@ -52,7 +56,10 @@ public class DirectSourceProvider : IMediaSourceProvider
             }
 
             var request = RequestInfo.From(context, WebInjector.Registered);
-            var result = OfferRules.Decide(config, request, entry, WebScript.Version);
+            var fallbacks = config.StopAfterFallbacks > 0 && request.Client != null
+                ? _stats.RecentFallbacks(DateTime.UtcNow, request.Client, channel.Id.ToString("N"))
+                : 0;
+            var result = OfferRules.Decide(config, request, entry, WebScript.Version, fallbacks);
             _logger.LogDebug("Home Media Direct Live: {Channel} for {Client}: {Result}", channel.Name, request.Client, result);
             if (result != OfferResult.Offered)
             {

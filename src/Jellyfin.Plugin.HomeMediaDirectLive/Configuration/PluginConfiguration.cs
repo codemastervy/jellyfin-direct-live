@@ -35,4 +35,15 @@ public class PluginConfiguration : BasePluginConfiguration
 
     /// <summary>Gets or sets the playlist groups to exclude, one per line.</summary>
     public string ExcludeGroups { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets after how many switch-backs in 7 days a channel is no longer offered to that app (0 = never stop).
+    /// </summary>
+    public int StopAfterFallbacks { get; set; }
+
+    /// <summary>
+    /// Gets or sets when the owner last pressed "Try failed channels again" (Unix milliseconds). Browsers forget
+    /// failures they remembered before this.
+    /// </summary>
+    public long FailuresResetAt { get; set; }
 }

@@ -17,6 +17,12 @@ public record StatEvent(DateTime At, string Client, string Device, string Channe
 /// <param name="Fallback">Fallbacks.</param>
 public record ClientTotals(string Client, int Direct, int Fallback);
 
+/// <summary>How often one channel switched back.</summary>
+/// <param name="ChannelId">Channel item id.</param>
+/// <param name="Direct">Direct-play starts.</param>
+/// <param name="Fallback">Fallbacks.</param>
+public record ChannelTotals(string ChannelId, int Direct, int Fallback);
+
 /// <summary>Recent direct-play and fallback events (last 7 days, at most 2000), kept in the plugin's own data folder.</summary>
 public class StatsStore
 {
@@ -41,6 +47,7 @@ public class StatsStore
             if (file != null && File.Exists(file))
             {
                 _events = JsonSerializer.Deserialize<List<StatEvent>>(File.ReadAllText(file)) ?? new();
+                _events.RemoveAll(e => e is null);
             }
         }
         catch (Exception)
@@ -63,8 +70,65 @@ public class StatsStore
     /// <param name="device">Device.</param>
     /// <param name="channelId">Channel.</param>
     /// <param name="reason">Reason.</param>
-    public void Fallback(DateTime now, string client, string device, string channelId, string? reason) =>
-        Add(new StatEvent(now, client, device, Norm(channelId), "fallback", reason));
+    public void Fallback(DateTime now, string client, string device, string channelId, string? reason)
+    {
+        var ch = Norm(channelId);
+        lock (_lock)
+        {
+            // One failed start is one fallback, however often a browser reports it.
+            var last = _events.LastOrDefault(e => e.Device == device && e.ChannelId == ch);
+            if (last is { Kind: "fallback" } && now - last.At <= PairWindow)
+            {
+                return;
+            }
+
+            AddLocked(new StatEvent(now, client, device, ch, "fallback", reason));
+        }
+    }
+
+    /// <summary>How often a channel switched back in an app in the last 7 days.</summary>
+    /// <param name="now">Now.</param>
+    /// <param name="client">Client.</param>
+    /// <param name="channelId">Channel.</param>
+    /// <returns>Count.</returns>
+    public int RecentFallbacks(DateTime now, string client, string channelId)
+    {
+        var ch = Norm(channelId);
+        lock (_lock)
+        {
+            return _events.Count(e => e.Kind == "fallback" && e.ChannelId == ch && now - e.At <= Keep
+                && string.Equals(e.Client, client, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    /// <summary>The channels that switched back most in the last 7 days.</summary>
+    /// <param name="now">Now.</param>
+    /// <param name="count">How many.</param>
+    /// <returns>Channels, worst first.</returns>
+    public List<ChannelTotals> WorstChannels(DateTime now, int count)
+    {
+        lock (_lock)
+        {
+            return _events.Where(e => now - e.At <= Keep)
+                .GroupBy(e => e.ChannelId)
+                .Select(g => new ChannelTotals(g.Key, g.Count(e => e.Kind == "direct"), g.Count(e => e.Kind == "fallback")))
+                .Where(t => t.Fallback > 0)
+                .OrderByDescending(t => t.Fallback)
+                .ThenBy(t => t.ChannelId, StringComparer.Ordinal)
+                .Take(count)
+                .ToList();
+        }
+    }
+
+    /// <summary>Forget everything.</summary>
+    public void Clear()
+    {
+        lock (_lock)
+        {
+            _events = new();
+            SaveLocked();
+        }
+    }
 
     /// <summary>
     /// A normal (non-direct) start of a channel. Counts as a fallback when the same device started the same channel
@@ -102,14 +166,15 @@ public class StatsStore
         }
     }
 
-    /// <summary>The latest events, newest first.</summary>
+    /// <summary>The latest events of the last 7 days, newest first.</summary>
+    /// <param name="now">Now.</param>
     /// <param name="count">How many.</param>
     /// <returns>Events.</returns>
-    public List<StatEvent> Latest(int count)
+    public List<StatEvent> Latest(DateTime now, int count)
     {
         lock (_lock)
         {
-            return _events.AsEnumerable().Reverse().Take(count).ToList();
+            return _events.Where(e => now - e.At <= Keep).Reverse().Take(count).ToList();
         }
     }
 
@@ -127,12 +192,20 @@ public class StatsStore
     {
         _events.Add(e);
         _events = _events.Where(x => e.At - x.At <= Keep).TakeLast(Max).ToList();
+        SaveLocked();
+    }
+
+    private void SaveLocked()
+    {
         try
         {
             if (_file != null)
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
-                File.WriteAllText(_file, JsonSerializer.Serialize(_events));
+                // write beside it and swap, so a crash half-way can't leave a broken file
+                var temp = _file + ".tmp";
+                File.WriteAllText(temp, JsonSerializer.Serialize(_events));
+                File.Move(temp, _file, overwrite: true);
             }
         }
         catch (Exception)

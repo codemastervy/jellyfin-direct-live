@@ -36,6 +36,9 @@ public enum OfferResult
     /// <summary>The channel's group is excluded (or not included).</summary>
     GroupExcluded,
 
+    /// <summary>The channel switched back too often in this app lately.</summary>
+    KeepsFailing,
+
     /// <summary>Not an http(s) HLS or TS URL.</summary>
     UnsupportedUrl,
 }
@@ -66,8 +69,9 @@ public static class OfferRules
     /// <param name="request">Request.</param>
     /// <param name="entry">The channel's playlist entry.</param>
     /// <param name="webScriptVersion">Version of the web script this plugin serves.</param>
+    /// <param name="recentFallbacks">How often this channel switched back in this app in the last 7 days.</param>
     /// <returns>Result.</returns>
-    public static OfferResult Decide(PluginConfiguration config, OfferRequest request, M3uEntry entry, string webScriptVersion)
+    public static OfferResult Decide(PluginConfiguration config, OfferRequest request, M3uEntry entry, string webScriptVersion, int recentFallbacks = 0)
     {
         if (!config.Enabled)
         {
@@ -123,7 +127,29 @@ public static class OfferRules
             return OfferResult.GroupExcluded;
         }
 
+        if (config.StopAfterFallbacks > 0 && recentFallbacks >= config.StopAfterFallbacks)
+        {
+            return OfferResult.KeepsFailing;
+        }
+
         return OfferResult.Offered;
+    }
+
+    /// <summary>
+    /// How many channels an app would be offered and why the others wouldn't, so the owner can check the settings
+    /// without playing anything. Assumes the web script is ready.
+    /// </summary>
+    /// <param name="config">Settings.</param>
+    /// <param name="rule">The app.</param>
+    /// <param name="entries">Channels.</param>
+    /// <param name="pageIsHttps">Whether the app reaches the server over https.</param>
+    /// <param name="webInjectionActive">Whether the web script is being injected.</param>
+    /// <param name="webScriptVersion">Version of the web script this plugin serves.</param>
+    /// <returns>Counts per result.</returns>
+    public static Dictionary<OfferResult, int> Coverage(PluginConfiguration config, ClientRule rule, IEnumerable<M3uEntry> entries, bool pageIsHttps, bool webInjectionActive, string webScriptVersion)
+    {
+        var request = new OfferRequest(rule.Name, webScriptVersion, false, pageIsHttps, webInjectionActive);
+        return entries.GroupBy(e => Decide(config, request, e, webScriptVersion)).ToDictionary(g => g.Key, g => g.Count());
     }
 
     /// <summary>The client rule for a client name (exact, case-insensitive).</summary>

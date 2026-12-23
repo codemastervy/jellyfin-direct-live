@@ -149,4 +149,31 @@ public class RulesTests
     {
         Assert.Equal(OfferResult.UnsupportedUrl, OfferRules.Decide(Config(Web()), Req("Jellyfin Web"), Entry("https://a.invalid/play?id=7", "NZ"), V));
     }
+
+    [Fact]
+    public void A_channel_that_keeps_failing_is_dropped_only_when_asked()
+    {
+        var c = Config(Web());
+        Assert.Equal(OfferResult.Offered, OfferRules.Decide(c, Req("Jellyfin Web"), Plain, V, recentFallbacks: 50));
+        c.StopAfterFallbacks = 3;
+        Assert.Equal(OfferResult.Offered, OfferRules.Decide(c, Req("Jellyfin Web"), Plain, V, recentFallbacks: 2));
+        Assert.Equal(OfferResult.KeepsFailing, OfferRules.Decide(c, Req("Jellyfin Web"), Plain, V, recentFallbacks: 3));
+    }
+
+    [Fact]
+    public void Coverage_counts_channels_per_reason()
+    {
+        var entries = new[]
+        {
+            Plain,
+            Entry("http://a.invalid/x.m3u8", "NZ"),
+            Entry("https://a.invalid/h.m3u8", "NZ", headers: true),
+            Entry("https://a.invalid/play?id=7", "NZ"),
+        };
+        var c = OfferRules.Coverage(Config(Web()), Web(), entries, pageIsHttps: true, webInjectionActive: true, V);
+        Assert.Equal(1, c[OfferResult.Offered]);
+        Assert.Equal(1, c[OfferResult.MixedContent]);
+        Assert.Equal(1, c[OfferResult.NeedsHeaders]);
+        Assert.Equal(1, c[OfferResult.UnsupportedUrl]);
+    }
 }
