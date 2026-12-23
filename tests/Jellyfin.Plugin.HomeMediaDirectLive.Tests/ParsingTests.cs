@@ -59,4 +59,24 @@ public class ParsingTests
             Assert.Equal(MediaBrowser.Common.Extensions.BaseExtensions.GetMD5(v).ToString("N"), PlaylistIndex.JellyfinMd5(v));
         }
     }
+
+    [Theory]
+    [InlineData("#EXTHTTP:[1]")]
+    [InlineData("#EXTHTTP:\"text\"")]
+    [InlineData("#EXTHTTP:{broken")]
+    public void An_odd_exthttp_line_does_not_stop_the_playlist(string line)
+    {
+        var e = M3uReader.Parse("#EXTINF:-1,One\n" + line + "\nhttps://a.invalid/1.m3u8\n#EXTINF:-1,Two\nhttps://a.invalid/2.m3u8\n");
+        Assert.Equal(new[] { "One", "Two" }, e.Select(x => x.Name));
+    }
+
+    [Fact]
+    public void Header_values_with_line_breaks_are_dropped()
+    {
+        var e = M3uReader.Parse(
+            "#EXTINF:-1,Kodi\nhttps://a.invalid/1.m3u8|User-Agent=ok%0d%0aCookie:%20x&Referer=https://a.invalid/\n"
+            + "#EXTINF:-1,Json\n#EXTHTTP:{\"User-Agent\":\"ok\\r\\nCookie: x\"}\nhttps://a.invalid/2.m3u8\n");
+        Assert.Equal(new[] { "Referer" }, e[0].Headers.Keys);
+        Assert.Empty(e[1].Headers);
+    }
 }
