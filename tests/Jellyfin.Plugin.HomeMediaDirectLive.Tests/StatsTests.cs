@@ -58,8 +58,46 @@ public class StatsTests
         s.Direct(T.AddDays(-8), "Jellyfin Web", "d1", Ch);
         s.Direct(T, "Jellyfin Web", "d1", Ch);
         var reloaded = new StatsStore(file);
-        Assert.Single(reloaded.Latest(10));
+        Assert.Single(reloaded.Latest(T, 10));
         Assert.Equal(1, reloaded.Totals(T)[0].Direct);
         Directory.Delete(Path.GetDirectoryName(file)!, true);
+    }
+
+    [Fact]
+    public void The_same_failure_reported_twice_counts_once()
+    {
+        var s = new StatsStore(null);
+        s.Direct(T, "Jellyfin Web", "d1", Ch);
+        s.Fallback(T.AddSeconds(8), "Jellyfin Web", "d1", Ch, "no first frame in 8 s");
+        s.Fallback(T.AddSeconds(9), "Jellyfin Web", "d1", Ch, "player error");
+        s.Fallback(T.AddSeconds(9), "Jellyfin Web", "d2", Ch, "player error");
+        Assert.Equal(2, s.RecentFallbacks(T.AddMinutes(1), "jellyfin web", Ch));
+        Assert.Equal(0, s.RecentFallbacks(T.AddDays(8), "Jellyfin Web", Ch));
+    }
+
+    [Fact]
+    public void Worst_channels_come_first_and_clearing_persists()
+    {
+        const string other = "7c9e6679742540de944be07fc1f90ae7";
+        var file = Path.Combine(Path.GetTempPath(), "hmdl-" + Guid.NewGuid().ToString("N"), "stats.json");
+        var s = new StatsStore(file);
+        s.Fallback(T, "A", "d1", other, null);
+        s.Fallback(T, "A", "d1", Ch, null);
+        s.Fallback(T, "A", "d2", Ch, null);
+        s.Direct(T, "A", "d3", "11111111111111111111111111111111");
+        Assert.Equal(new[] { Ch, other }, s.WorstChannels(T, 10).Select(c => c.ChannelId));
+
+        s.Clear();
+        Assert.Empty(new StatsStore(file).Latest(T, 10));
+        Assert.Equal(new[] { file }, Directory.GetFiles(Path.GetDirectoryName(file)!));
+        Directory.Delete(Path.GetDirectoryName(file)!, true);
+    }
+
+    [Fact]
+    public void Old_events_are_not_shown_as_latest()
+    {
+        var s = new StatsStore(null);
+        s.Direct(T, "A", "d1", Ch);
+        Assert.Empty(s.Latest(T.AddDays(8), 10));
     }
 }

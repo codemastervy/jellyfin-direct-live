@@ -35,6 +35,7 @@ public class PlaylistService
         try
         {
             var tuners = M3uTunerLocations();
+            SkippedUrlTuners = tuners.Where(IsUrl).ToList();
             var files = tuners.Where(t => !IsUrl(t)).ToList();
             var stamp = string.Join('|', files.Select(f =>
             {
@@ -57,7 +58,6 @@ public class PlaylistService
 
                 _index = PlaylistIndex.Build(list);
                 _stamp = stamp;
-                SkippedUrlTuners = tuners.Where(IsUrl).ToList();
                 _logger.LogInformation("Home Media Direct Live: read {Count} channels from {Files} playlist file(s)", _index.Count, list.Count);
                 return _index;
             }

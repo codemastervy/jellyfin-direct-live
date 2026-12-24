@@ -24,6 +24,9 @@ public sealed class PlaylistIndex
     /// <summary>Gets the number of channels.</summary>
     public int Count => _byExternalId.Count;
 
+    /// <summary>Gets all channels.</summary>
+    public IReadOnlyCollection<M3uEntry> Entries => _byExternalId.Values;
+
     /// <summary>Gets the distinct group-titles in playlist order.</summary>
     public IReadOnlyList<string> Groups { get; }
 

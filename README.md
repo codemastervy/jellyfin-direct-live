@@ -36,7 +36,10 @@ play. If that doesn't work, playback goes back to the normal Jellyfin path.
     offered. Turning this on hands those headers to the app. The plugin can't control where a third-party app
     sends them; it may send them to other hosts too. Browsers can never direct play these channels.
 - **Channel groups**: only these groups, or never these groups (by `group-title`).
-- **Status**: whether the web script is injected, which jellyfin-web versions were seen and whether direct play
+- **Channels that keep failing**: optionally stop offering a channel to an app after a number of switch-backs in
+  7 days (off by default). **Try failed channels again** clears the counts and makes browsers forget the channels
+  they remembered as failed.
+- **Status**: for each app, how many channels it would be offered and why the others aren't; whether the web script is injected, which jellyfin-web versions were seen and whether direct play
   is active there, and per app the direct starts and switch-backs of the last 7 days plus the latest events.
 
 The **Home Media TV** app (it identifies as "Jellyfin for Android TV") is never offered the direct source. It has
@@ -46,7 +49,7 @@ its own fast start.
 
 | App | Direct play needs | If the stream fails |
 |---|---|---|
-| Chrome, Edge, desktop Safari | The stream host must allow CORS (the web player uses hls.js) | Automatic: "Switching to server playback…", then the normal stream. The channel is remembered in that browser for 7 days. |
+| Chrome, Edge, desktop Safari | The stream host must allow CORS (the web player uses hls.js) | Automatic: "Switching to server playback…", then the normal stream. The channel is remembered in that browser for 7 days, or until you press **Try failed channels again**. |
 | iPhone/iPad Safari | Nothing extra (native HLS) | Automatic, same as above |
 | Jellyfin iOS app, Jellyfin Android app | Must be set to play video with the **web player**. The Android app uses its own native player (ExoPlayer) by default; the iOS app has an optional native player. With a native player the script stays inactive and the app plays the normal way. | Automatic, same as above (web player only) |
 | Swiftfin and other native apps | Depends on the app | **No automatic fallback.** The app shows its own error. Keep these off, or limit them with channel groups. |
@@ -58,6 +61,8 @@ A failure is:
 - any player error (including CORS and network errors);
 - no picture within 8 s;
 - a stall longer than 8 s during the first 30 s.
+
+Leaving the player or pausing before the picture appears is not a failure.
 
 On a failure, the web script asks Jellyfin again, the normal way (`EnableDirectPlay=false` plus its fallback
 header), and the normal tuner stream starts. Playback is reported to Jellyfin either way. If jellyfin-web doesn't

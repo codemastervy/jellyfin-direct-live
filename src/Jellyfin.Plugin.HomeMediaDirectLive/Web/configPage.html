@@ -5,7 +5,7 @@
     <title>Direct Live</title>
 </head>
 <body>
-<div id="HomeMediaDirectLivePage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox">
+<div id="HomeMediaDirectLivePage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox,emby-textarea">
 <style>
     #HomeMediaDirectLivePage table { width: 100%; border-collapse: collapse; font-size: 90%; margin: .5em 0 1em; }
     #HomeMediaDirectLivePage th, #HomeMediaDirectLivePage td { text-align: left; padding: .35em .5em; border-bottom: 1px solid rgba(255,255,255,.08); }
@@ -46,12 +46,25 @@
     </div>
 
     <div class="verticalSection">
+        <h3 class="sectionTitle">Channels that keep failing</h3>
+        <div class="inputContainer">
+            <input is="emby-input" type="number" id="dlStopAfter" min="0" max="100" step="1" label="Stop offering a channel to an app after this many switch-backs in 7 days (0 = never stop)">
+        </div>
+        <button is="emby-button" type="button" class="raised" id="dlReset"><span>Try failed channels again</span></button>
+        <p class="dl-note">Clears the counts below. Browsers also forget the channels they remembered as failed, the next time they load the page.</p>
+    </div>
+
+    <div class="verticalSection">
         <h3 class="sectionTitle">Status</h3>
         <p id="dlStatus" class="dl-note">Loading…</p>
+        <h4>What each app gets</h4>
+        <div id="dlCoverage" class="dl-note">Loading…</div>
         <h4>Web players seen</h4>
         <div id="dlWeb" class="dl-note">Loading…</div>
         <h4>Last 7 days</h4>
         <div id="dlTotals" class="dl-note">Loading…</div>
+        <h4>Channels that switched back most</h4>
+        <div id="dlWorst" class="dl-note">Loading…</div>
         <h4>Latest</h4>
         <div id="dlLatest" class="dl-note">Loading…</div>
     </div>
@@ -70,11 +83,38 @@
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
     function when(s) { try { return new Date(s).toLocaleString(); } catch (e) { return s; } }
 
+    // why a channel isn't offered, in the words of the settings above
+    var reasons = {
+        PluginOff: 'the plugin is off',
+        TvApp: 'this app is never changed',
+        WebInjectionUnavailable: 'the web script is not injected',
+        MixedContent: 'http:// stream on an https:// page',
+        NeedsHeaders: 'needs headers',
+        GroupExcluded: 'channel group',
+        KeepsFailing: 'keeps failing',
+        UnsupportedUrl: 'not an HLS or TS address'
+    };
+
+    function coverageRow(c) {
+        var r = c.Results || {};
+        var not = Object.keys(r).filter(function (k) { return k !== 'Offered'; })
+            .sort(function (a, b) { return r[b] - r[a]; })
+            .map(function (k) { return r[k] + ' (' + (reasons[k] || k) + ')'; });
+        return [c.Client, r.Offered || 0, not.join(', ') || 'none'];
+    }
+
+    function failed(what) {
+        return function () {
+            Dashboard.hideLoadingMsg();
+            Dashboard.alert(what);
+        };
+    }
+
     function renderClients() {
         $('dlClients').innerHTML = config.Clients.map(function (c, i) {
-            function box(field) { return '<td><input type="checkbox" class="dl-c" data-i="' + i + '" data-f="' + field + '"' + (c[field] ? ' checked' : '') + '></td>'; }
-            return '<tr><td>' + esc(c.Name) + '</td>' + box('Enabled') + box('WebPlayer') + box('AllowHeaderChannels') +
-                '<td><button type="button" class="dl-del" data-i="' + i + '" title="Remove">✕</button></td></tr>';
+            function box(field, label) { return '<td><input type="checkbox" class="dl-c" aria-label="' + esc(c.Name + ': ' + label) + '" data-i="' + i + '" data-f="' + field + '"' + (c[field] ? ' checked' : '') + '></td>'; }
+            return '<tr><td>' + esc(c.Name) + '</td>' + box('Enabled', 'on') + box('WebPlayer', 'web player') + box('AllowHeaderChannels', 'channels that need headers') +
+                '<td><button type="button" class="dl-del" data-i="' + i + '" title="Remove" aria-label="' + esc('Remove ' + c.Name) + '">✕</button></td></tr>';
         }).join('') || '<tr><td colspan="5" class="dl-note">No apps added yet: nothing gets direct play.</td></tr>';
     }
 
@@ -92,12 +132,15 @@
             parts.push('Tested web versions: ' + esc((s.TestedWebVersions || []).join(', ')) + 'x.');
             if (s.SkippedUrlTuners) parts.push('<span class="dl-warn">' + s.SkippedUrlTuners + ' tuner(s) use a playlist URL; only local playlist files are read.</span>');
             $('dlStatus').innerHTML = parts.join(' ');
+            $('dlCoverage').innerHTML = table(['App', 'Channels offered', 'Not offered, and why'], (s.Coverage || []).map(coverageRow));
+            $('dlWorst').innerHTML = table(['Channel', 'Direct starts', 'Switched back'],
+                (s.WorstChannels || []).map(function (c) { return [c.Channel || c.ChannelId, c.Direct, c.Fallback]; }));
             $('dlWeb').innerHTML = table(['App', 'Web version', 'Direct play active', 'Seen'],
                 (s.WebSeen || []).map(function (w) { return [w.Client, w.Version, w.Active ? 'yes' : 'no (version not tested)', when(w.At)]; }));
             $('dlTotals').innerHTML = table(['App', 'Direct starts', 'Switched back'],
                 (s.Totals || []).map(function (t) { return [t.Client, t.Direct, t.Fallback]; }));
             $('dlLatest').innerHTML = table(['When', 'App', 'Channel', 'What', 'Why'],
-                (s.Latest || []).map(function (e) { return [when(e.At), e.Client, e.ChannelId, e.Kind === 'direct' ? 'direct play' : 'switched back', e.Reason || '']; }));
+                (s.Latest || []).map(function (e) { return [when(e.At), e.Client, e.Channel || e.ChannelId, e.Kind === 'direct' ? 'direct play' : 'switched back', e.Reason || '']; }));
             $('dlSeen').innerHTML = (s.ClientsSeen || []).map(function (c) { return '<option value="' + esc(c) + '">'; }).join('');
             $('dlGroups').textContent = s.Groups && s.Groups.length ? 'Groups in the playlist: ' + s.Groups.join(', ') : '';
         }, function () { $('dlStatus').textContent = 'Could not load the status.'; });
@@ -111,9 +154,10 @@
             $('dlEnabled').checked = !!c.Enabled;
             $('dlInclude').value = c.IncludeGroups || '';
             $('dlExclude').value = c.ExcludeGroups || '';
+            $('dlStopAfter').value = c.StopAfterFallbacks || 0;
             renderClients();
             Dashboard.hideLoadingMsg();
-        });
+        }, failed('Could not load the settings. Reload the page to try again.'));
         loadStatus();
     });
 
@@ -125,24 +169,43 @@
         var t = e.target.closest('.dl-del');
         if (t) { config.Clients.splice(+t.dataset.i, 1); renderClients(); }
     });
-    $('dlAddClient').addEventListener('click', function () {
+    function addClient() {
+        if (!config) return;
         var name = $('dlNewClient').value.trim();
         if (!name || config.Clients.some(function (c) { return c.Name.toLowerCase() === name.toLowerCase(); })) return;
         config.Clients.push({ Name: name, Enabled: false, WebPlayer: false, AllowHeaderChannels: false });
         $('dlNewClient').value = '';
         renderClients();
+    }
+    $('dlAddClient').addEventListener('click', addClient);
+    $('dlNewClient').addEventListener('keydown', function (e) {
+        // Enter adds the app instead of saving a page that doesn't have it yet
+        if (e.key === 'Enter') { e.preventDefault(); addClient(); }
+    });
+    $('dlReset').addEventListener('click', function () {
+        Dashboard.showLoadingMsg();
+        ApiClient.ajax({ type: 'POST', url: ApiClient.getUrl('HomeMediaDirectLive/ResetFailures') }).then(function () {
+            return ApiClient.getPluginConfiguration(pluginId).then(function (c) {
+                // saving this page later must not bring the old reset time back
+                if (config) config.FailuresResetAt = c.FailuresResetAt;
+                Dashboard.hideLoadingMsg();
+                loadStatus();
+            });
+        }).catch(failed('Could not clear the failures. Try again.'));
     });
 
     $('HomeMediaDirectLiveForm').addEventListener('submit', function (e) {
         e.preventDefault();
+        if (!config) return false;
         config.Enabled = $('dlEnabled').checked;
         config.IncludeGroups = $('dlInclude').value;
         config.ExcludeGroups = $('dlExclude').value;
+        config.StopAfterFallbacks = Math.max(0, parseInt($('dlStopAfter').value, 10) || 0);
         Dashboard.showLoadingMsg();
         ApiClient.updatePluginConfiguration(pluginId, config).then(function (r) {
             Dashboard.processPluginConfigurationUpdateResult(r);
             loadStatus();
-        });
+        }, failed('Could not save the settings. Nothing was changed.'));
         return false;
     });
 })();

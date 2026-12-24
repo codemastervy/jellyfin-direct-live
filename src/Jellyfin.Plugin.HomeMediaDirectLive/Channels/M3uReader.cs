@@ -69,7 +69,7 @@ public static partial class M3uReader
                     };
                     if (header != null && value.Length > 0)
                     {
-                        headers[header] = value;
+                        AddHeader(headers, header, value);
                     }
                 }
 
@@ -81,11 +81,16 @@ public static partial class M3uReader
                 try
                 {
                     using var doc = JsonDocument.Parse(line["#EXTHTTP:".Length..]);
+                    if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                    {
+                        continue;
+                    }
+
                     foreach (var p in doc.RootElement.EnumerateObject())
                     {
-                        if (p.Value.ValueKind == JsonValueKind.String && IsAllowedHeader(p.Name))
+                        if (p.Value.ValueKind == JsonValueKind.String)
                         {
-                            headers[p.Name] = p.Value.GetString()!;
+                            AddHeader(headers, p.Name, p.Value.GetString()!);
                         }
                     }
                 }
@@ -114,9 +119,9 @@ public static partial class M3uReader
                     foreach (var part in line[(pipe + 1)..].Split('&'))
                     {
                         var eq = part.IndexOf('=', StringComparison.Ordinal);
-                        if (eq > 0 && IsAllowedHeader(part[..eq]))
+                        if (eq > 0)
                         {
-                            headers[part[..eq]] = Uri.UnescapeDataString(part[(eq + 1)..]);
+                            AddHeader(headers, part[..eq], Uri.UnescapeDataString(part[(eq + 1)..]));
                         }
                     }
                 }
@@ -129,6 +134,18 @@ public static partial class M3uReader
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Keeps an allowed header. A value with a line break (possible through "%0d%0a" or JSON escapes) is dropped:
+    /// it would let a playlist add headers of its own choosing to the app's requests.
+    /// </summary>
+    private static void AddHeader(Dictionary<string, string> headers, string name, string value)
+    {
+        if (IsAllowedHeader(name) && value.Length > 0 && !value.Any(char.IsControl))
+        {
+            headers[name] = value;
+        }
     }
 
     private static bool IsAllowedHeader(string name) =>
