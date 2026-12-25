@@ -6,7 +6,7 @@ set -euo pipefail
 dest="$1"
 repo="IAmParadox27/jellyfin-plugin-file-transformation"
 TAG="3.0.3.0"
-SHA256="PENDING"
+SHA256="c608b2ccf802a2cd5fa48632565488a3f0d3ac52cbb51a9ea0c1b8849f8819e9"
 tmp="$(mktemp -d)"
 gh release download "$TAG" -R "$repo" --pattern 'Release-12.4*.zip' --dir "$tmp"
 zips=("$tmp"/*.zip)
